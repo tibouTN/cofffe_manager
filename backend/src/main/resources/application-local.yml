@@ -1,0 +1,21 @@
+# Developer laptop only. Activate with SPRING_PROFILES_ACTIVE=local.
+# Never deploy with this profile.
+spring:
+  config:
+    # Reads ../.env (the repo root, when you start the app from backend/).
+    # Optional, so inside Docker (where real environment variables exist) it is skipped.
+    import: optional:file:../.env[.properties]
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false   # http://localhost has no HTTPS
+
+app:
+  cors:
+    allowed-origins: http://localhost:4200   # the Angular dev server

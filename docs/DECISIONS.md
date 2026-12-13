@@ -1,0 +1,94 @@
+# Decisions
+
+Format: date, decision, alternatives, reason.
+
+## 2026-12-13 — Java 25 + Maven + Spring Boot 4.2.0
+
+- **Decision:** Backend is Java 25, built with Maven, on Spring Boot 4.2.0 (`spring-boot-starter-webmvc`).
+- **Alternatives:** Java 21 (previous LTS); Gradle; Spring Boot 3.5.x; Quarkus; Express/Nest.
+- **Why:** Java 25 and Maven are already on this machine. Spring Boot 4.2 supports Java 17–27 and matches “latest” while keeping Spring Security, JPA, and Validation. Gradle is equally valid but adds a second build tool to learn. Spring Boot 3.5 has more blog posts; use it if 4.x APIs get in the way of learning. Express is faster to start but weaker defaults for a security-first project.
+
+## 2026-12-13 — PostgreSQL 17 in Docker, app user is not a superuser
+
+- **Decision:** Official `postgres:17-alpine` image. Superuser `postgres` only for init. App connects as `coffee_app`.
+- **Alternatives:** Postgres 16; install Postgres on the host; SQLite; MySQL.
+- **Why:** Docker matches the repo rules and is disposable. A non-superuser limits damage if the app is compromised (least privilege). Host install is fine later; SQLite cannot enforce exclusion constraints the same way.
+
+## 2026-12-13 — Flyway SQL migrations, Hibernate `ddl-auto=validate`
+
+- **Decision:** Schema changes only via Flyway SQL under `backend/src/main/resources/db/migration`. Hibernate never creates or alters tables.
+- **Alternatives:** Liquibase; Hibernate `update`; jOOQ generation from the DB.
+- **Why:** SQL migrations are reviewable and match production. `validate` fails the app if code and DB drift. `update` hides mistakes and is unsafe for production. Liquibase is equivalent; Flyway is simpler XML/YAML-free SQL.
+
+## 2026-12-13 — Money as `NUMERIC(12,3)` / `BigDecimal`
+
+- **Decision:** TND millimes use three decimal places, not cents and not `NUMERIC(12,2)`.
+- **Alternatives:** Integer millimes (`bigint`); `NUMERIC(12,2)`; floating point.
+- **Why:** Tunisia’s dinar has millimes. Floats break money. Integer millimes are slightly safer against rounding bugs; `BigDecimal` is easier to read while learning. Revisit if rounding rules get messy.
+
+## 2026-12-13 — Actuator health only
+
+- **Decision:** Expose `/actuator/health` (including a DB check). Do not expose metrics, env, or heapdump.
+- **Alternatives:** Custom `/api/v1/health`; Spring Boot Admin; no health endpoint.
+- **Why:** Actuator is the usual ops probe. Custom JSON under `/api/v1` is clearer for a public API later if we hide Actuator entirely. Env/beans endpoints leak configuration (A09 Security Logging/Monitoring failures and information disclosure).
+
+## 2026-12-13 — Testcontainers Postgres for backend tests
+
+- **Decision:** `@ServiceConnection` + `PostgreSQLContainer` so tests run Flyway against a real database.
+- **Alternatives:** H2; mocked repositories; a shared local Postgres.
+- **Why:** H2 is not Postgres (types, constraints, `btree_gist`). A shared DB makes tests order-dependent. Testcontainers needs Docker, which we already use for Compose.
+
+## 2026-12-13 — Podman instead of Docker on Fedora
+
+- **Decision:** Run containers with Podman (`podman-docker` gives the `docker` command, `podman-compose` runs the compose file).
+- **Alternatives:** Docker Engine from Docker's own repository; Docker Desktop; install PostgreSQL directly on the host.
+- **Why:** Fedora ships Podman. It is rootless by default (containers run as your user, so a container escape lands as an unprivileged user, not root) and has no always-running root daemon. Docker is more common in tutorials and CI. The compose file and Dockerfile work with both.
+
+## 2026-12-13 — Network exposure: bind published ports to 127.0.0.1
+
+- **Decision:** `127.0.0.1:5432:5432` and `127.0.0.1:8080:8080` in `docker-compose.yml`.
+- **Alternatives:** `5432:5432` (all interfaces); not publishing Postgres at all (backend reaches it on the compose network).
+- **Why:** The default publishes on every network interface, so anyone on the same Wi-Fi can try to reach the database. Not publishing Postgres at all is the strictest option, but then you cannot inspect the database with a tool like DBeaver. Revisit before deployment.
+
+## 2026-12-13 — No default credentials in the base config; profile `local` for development
+
+- **Decision:** `application.yml` has no datasource. `application-local.yml` reads `DB_URL`, `DB_USER`, `DB_PASSWORD` from `.env` with no fallback values.
+- **Alternatives:** keep `${DB_PASSWORD:dev_password}` defaults; one big `.env`-only config; a secrets manager.
+- **Why:** A default password in source works silently in production if someone forgets the variable. Failing to start is the safe failure. A secrets manager is the right answer later, when there is a real server.
+
+## 2026-12-13 — Spring Security baseline: deny by default, session cookie, cookie-based CSRF
+
+- **Decision:** `anyRequest().authenticated()`, only `/actuator/health` public. Session cookie `HttpOnly`, `Secure`, `SameSite=Lax`. CSRF on, token in an `XSRF-TOKEN` cookie that Angular echoes in `X-XSRF-TOKEN`. Built-in form login and HTTP Basic disabled.
+- **Alternatives:** stateless JWT in `Authorization` headers; JWT in `localStorage`; an identity provider such as Keycloak; disabling CSRF because "it's an API".
+- **Why:** Cookies marked `HttpOnly` cannot be stolen by injected JavaScript, which is the main weakness of tokens in `localStorage`. Sessions can be revoked instantly. A cookie is sent automatically by the browser, which is exactly why CSRF protection must stay on. JWTs fit better when many separate services must trust one login. Keycloak is a good later project.
+
+## 2026-12-13 — CSRF: Spring Security's built-in `csrf.spa()`
+
+- **Decision:** `csrf.spa()` with a `CookieCsrfTokenRepository` (cookie readable by JavaScript, `SameSite=Strict`).
+- **Alternatives:** a hand-written filter that forces the token to load (our first version, `CsrfCookieFilter`); the default session-based CSRF token; disabling CSRF; a custom request handler copied from the docs.
+- **Why:** Spring Security loads the CSRF token lazily, so by default no cookie is written until something asks for the token. `spa()` is the officially supported setup for Angular-style apps: cookie storage, acceptance of the plain token Angular sends in `X-XSRF-TOKEN`, and loading the token on every request so the cookie always exists. Less custom security code is better security code.
+- **Note:** we switched while chasing a failing cookie test. The real cause of that failure turned out to be a test problem (see LEARNING.md, "Tests can contaminate each other"), so the custom filter was probably fine. We keep `spa()` anyway because it is maintained by the framework.
+
+## 2026-12-13 — API Content-Security-Policy `default-src 'none'`
+
+- **Decision:** The API sends `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`.
+- **Alternatives:** no CSP; a CSP like `default-src 'self'`.
+- **Why:** The API returns only JSON, so nothing it sends should ever load scripts, images or frames. The Angular app will get its own, different CSP from wherever it is served.
+
+## 2026-12-13 — CORS: exact allow-list, empty by default, `*` forbidden
+
+- **Decision:** Origins come from `app.cors.allowed-origins`. Base config: empty. Local: `http://localhost:4200`. The app refuses to start if the list contains `*`.
+- **Alternatives:** `*`; allowing every origin and relying on CSRF alone; a reverse proxy so browser and API share one origin and CORS is not needed.
+- **Why:** With cookies, browsers refuse `*` anyway. A same-origin reverse proxy is the strongest setup and is likely what we will use when deploying.
+
+## 2026-12-13 — A `UserDetailsService` that always says "no such user"
+
+- **Decision:** Register a service that throws `UsernameNotFoundException` until real accounts exist (step 2b).
+- **Alternatives:** leave Spring Boot's default; an in-memory test user.
+- **Why:** Without any `UserDetailsService`, Spring Boot creates a user `user` with a random password and prints it in the log. A leftover default login is a classic mistake. An in-memory test user could be forgotten and shipped.
+
+## 2026-12-13 — One shared Testcontainers configuration for all tests
+
+- **Decision:** `PostgresTestConfig` with `@Import`.
+- **Alternatives:** a container declared in every test class (what step 1 did).
+- **Why:** One definition to change when the Postgres version changes, and Spring can reuse the same application context between test classes that share the same settings.

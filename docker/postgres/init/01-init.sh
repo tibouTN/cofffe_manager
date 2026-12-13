@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+
+# First-boot only (empty volume). Superuser creates a limited app role.
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
+	CREATE USER ${APP_DB_USER} WITH PASSWORD '${APP_DB_PASSWORD}';
+	CREATE DATABASE ${APP_DB_NAME} OWNER ${APP_DB_USER};
+EOSQL
+
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$APP_DB_NAME" <<-EOSQL
+	CREATE EXTENSION IF NOT EXISTS btree_gist;
+	GRANT ALL ON SCHEMA public TO ${APP_DB_USER};
+	ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO ${APP_DB_USER};
+	ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO ${APP_DB_USER};
+EOSQL

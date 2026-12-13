@@ -1,0 +1,69 @@
+# Learning notes
+
+Concepts we actually met in the repo.
+
+## Flyway
+
+Flyway runs SQL files in order (`V1__description.sql`, `V2__...`). On startup it creates `flyway_schema_history` and applies anything not recorded there. That is how every environment (your laptop, Testcontainers, later a server) gets the same schema.
+
+## `ddl-auto=validate`
+
+Hibernate can create tables from Java entities (`create` / `update`). That fights Flyway: two tools owning the schema. `validate` means: if an entity does not match the migrated tables, the app refuses to start. The error is the feature.
+
+## Limited database user
+
+The official Postgres image’s `POSTGRES_USER` is a superuser. We keep that user for `docker-entrypoint-initdb.d` (extensions need it). The app uses `coffee_app`, which owns the application database but is not a cluster superuser.
+
+## Actuator
+
+Spring Boot Actuator adds ops endpoints. Many of them (`/actuator/env`, `/actuator/beans`) leak internals. We expose **health** only. Health includes a DB ping so “UP” means “process + database”, not just “JVM is running”.
+
+## Testcontainers
+
+Tests start a throwaway Postgres in Docker, run Flyway, then run assertions. Slower than H2, closer to production. Requires Docker.
+
+## Environment variables
+
+`application.yml` reads `${DB_PASSWORD}` so secrets are not in source. `.env.example` documents names with fake values. Copy it to `.env` (gitignored) on your machine.
+
+## Deny by default
+
+`anyRequest().authenticated()` is the last rule in the chain. Rules are checked top to bottom, so every route you forget to mention ends up protected instead of open. Forgetting to protect something is the most common real-world bug (OWASP A01, Broken Access Control), so we make forgetting safe.
+
+## Session cookies and their flags
+
+After login the server remembers you in memory and gives the browser a random id in a cookie. `HttpOnly`: JavaScript cannot read it, so XSS cannot steal it. `Secure`: sent only over HTTPS. `SameSite=Lax`: not sent on cross-site POSTs, a second line of defense against CSRF.
+
+## CSRF
+
+A browser attaches your cookies to every request to a site, even requests started by another website. A malicious page could make your browser POST to the coffee shop API while you are logged in. The defense: a second secret (the CSRF token) that only pages from our own site can read and attach. Angular reads it from the `XSRF-TOKEN` cookie and sends it in the `X-XSRF-TOKEN` header. An attacker's page cannot read our cookie, so it cannot send the header.
+
+## CORS is not security for your server
+
+CORS tells the *browser* which other websites' JavaScript may read your API's answers. It does not stop `curl` or an attacker's server. Authentication, authorization and CSRF do that work. CORS only prevents other sites from using a victim's browser as a tool.
+
+## Security headers
+
+- `Content-Security-Policy`: what the page may load. For a JSON API, nothing.
+- `Strict-Transport-Security`: "always use HTTPS for this site". Browsers ignore it over plain HTTP, which is why the test sends a secure request.
+- `X-Content-Type-Options: nosniff`: the browser must not guess that data is something executable.
+- `X-Frame-Options: DENY` and `frame-ancestors 'none'`: nobody may put our pages in an iframe (clickjacking).
+- `Referrer-Policy: no-referrer`: do not leak our URLs to other sites.
+
+## Testing a protection by trying to break it
+
+`loggedInPostWithoutCsrfTokenIsRejected` is not "does it work", it is "does the attack fail". Security tests should read like attacks.
+
+## Prefer the framework's built-in security setting over your own code
+
+Security code you write yourself needs its own tests and maintenance, and a subtle mistake looks exactly like working code. When the framework has an official setting for your situation (here `csrf.spa()`), use it, and read the current documentation: advice for Spring Security 6 can be outdated for 7.
+
+## Lazy loading can hide a missing cookie
+
+Spring creates the CSRF token only when something needs it, which is normally on the first POST. Angular needs the cookie before that, on the first GET. That is why "does the cookie exist after a GET?" is its own test.
+
+## Tests can contaminate each other
+
+Spring reuses one running application between test classes that have the same configuration. Spring Security's `csrf()` test helper reaches into that shared app and swaps its CSRF token store for a session-based one, and nothing swaps it back. Any later test that expects the CSRF cookie then fails, but only when it runs after the helper. We lost time because the symptom (a missing cookie) pointed at the app while the cause was the test.
+
+How to spot it: a test passes alone but fails in the full run, or the failing test changes when the order changes. Rules we follow: write tests as a real client would behave (get the cookie, send it back), avoid helpers that modify shared application objects, and when a test passes alone but fails in the suite, suspect shared state first.

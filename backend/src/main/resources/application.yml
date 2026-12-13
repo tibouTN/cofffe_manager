@@ -1,0 +1,48 @@
+# Base configuration, used in every environment. It must be safe by default:
+# anything that is only OK on a developer laptop goes in application-local.yml.
+#
+# There is deliberately NO datasource here. Each environment must provide its own
+# (application-local.yml for your machine, environment variables in production),
+# so the app can never start with a forgotten default password.
+spring:
+  application:
+    name: coffee-manager
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: Africa/Tunis
+  flyway:
+    enabled: true
+
+server:
+  error:
+    include-stacktrace: never
+    include-message: never
+  servlet:
+    session:
+      timeout: 30m
+      tracking-modes: cookie   # never put the session id in the URL
+      cookie:
+        name: COFFEE_SESSION
+        http-only: true        # JavaScript cannot read the session cookie
+        secure: true           # only sent over HTTPS (relaxed in application-local.yml)
+        same-site: lax         # not sent on cross-site POSTs
+
+app:
+  cors:
+    allowed-origins: ""        # no other website may call the API unless listed
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
