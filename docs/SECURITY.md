@@ -21,7 +21,7 @@ Target: OWASP ASVS Level 1, aim toward Level 2. This is a progress file, not a c
 | Session cookie flags | Done (step 2a) |
 | CORS allow-list | Done (step 2a) |
 | Database not reachable from the network | Done (step 2a, bound to 127.0.0.1) |
-| Authentication (accounts, login, password hashing) | Not started (step 2b) |
+| Authentication (accounts, login, password hashing) | Partial (step 2b-1 done: `users` table, Argon2id, session login/logout/me, admin bootstrap. Still open: registration, email verification, password reset, rate limiting, TOTP 2FA) |
 | Authorization / IDOR tests | Not started |
 | Rate limiting | Not started |
 | Security headers / CSP (API) | Done (step 2a). Angular app CSP still open |

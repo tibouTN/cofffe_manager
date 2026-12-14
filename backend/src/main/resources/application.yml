@@ -17,6 +17,9 @@ spring:
           time_zone: Africa/Tunis
   flyway:
     enabled: true
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
 
 server:
   error:
@@ -35,6 +38,9 @@ server:
 app:
   cors:
     allowed-origins: ""        # no other website may call the API unless listed
+  bootstrap-admin:
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
 
 management:
   endpoints:

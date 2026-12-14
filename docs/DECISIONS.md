@@ -92,3 +92,27 @@ Format: date, decision, alternatives, reason.
 - **Decision:** `PostgresTestConfig` with `@Import`.
 - **Alternatives:** a container declared in every test class (what step 1 did).
 - **Why:** One definition to change when the Postgres version changes, and Spring can reuse the same application context between test classes that share the same settings.
+
+## 2026-12-13 — Argon2id password hashing via Bouncy Castle (`bcprov-jdk18on:1.87`)
+
+- **Decision:** Use Spring Security's `Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()` backed by `org.bouncycastle:bcprov-jdk18on:1.87`.
+- **Alternatives:** `BCryptPasswordEncoder` (built into Spring Security with no extra dependency); `SCryptPasswordEncoder` (also uses Bouncy Castle); PBKDF2.
+- **Why:** Argon2id is OWASP's primary recommendation for password storage because it is memory-hard (resists GPU/ASIC cracking far better than bcrypt). Bcrypt is a good fallback when minimizing dependencies matters most.
+
+## 2026-12-13 — `users` table (`V2__users.sql`) with DB constraints and nullable profile fields
+
+- **Decision:** Store accounts in `users` with `CHECK` constraints on `role` and lowercase non-blank `email`, a functional `UNIQUE INDEX` on `LOWER(email)`, and nullable `full_name` and `phone`.
+- **Alternatives:** Postgres `citext` extension for email; separate `user_profiles` table from day one; storing emails in mixed case and relying only on Java checks.
+- **Why:** Keeping `full_name` and `phone` nullable lets a user profile page add or remove details later without breaking auth, while the `LOWER(email)` unique index guarantees case-insensitive uniqueness inside Postgres itself (without needing extra extensions). A separate `user_profiles` table becomes useful if profile attributes grow large.
+
+## 2026-12-13 — JSON session login (`POST /api/v1/auth/login`) with session ID rotation
+
+- **Decision:** Authenticate via `AuthenticationManager` in `AuthController` (`POST /api/v1/auth/login`), rotate the session ID with `request.changeSessionId()`, save the `SecurityContext` in the HTTP session (`COFFEE_SESSION`), and expose `GET /api/v1/auth/csrf`, `POST /api/v1/auth/logout`, and `GET /api/v1/auth/me`.
+- **Alternatives:** Spring Security's form login (`application/x-www-form-urlencoded`); stateless JWTs in cookies; HTTP Basic.
+- **Why:** Keeps all API contracts JSON for Angular while keeping server-side revocable `HttpOnly` session cookies and CSRF protection (including Login CSRF via `/api/v1/auth/csrf`). Rotating the session ID on login prevents session fixation. JWTs fit better when multiple independent backend services must verify tokens without shared session state.
+
+## 2026-12-13 — Bootstrap initial `ADMIN` from environment variables on startup
+
+- **Decision:** `AdminBootstrapRunner` creates one `ADMIN` from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (minimum 12 characters) only if no `ADMIN` exists yet, and fails startup if only one variable is set or the password is too short.
+- **Alternatives:** Hardcoding a seed user/hash in a Flyway SQL migration; creating the first admin via a separate CLI tool.
+- **Why:** Keeps credentials out of Git and migrations while staying automatic in local Docker Compose. A CLI tool is better once running in production with an ops team.
