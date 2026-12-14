@@ -67,3 +67,23 @@ Spring creates the CSRF token only when something needs it, which is normally on
 Spring reuses one running application between test classes that have the same configuration. Spring Security's `csrf()` test helper reaches into that shared app and swaps its CSRF token store for a session-based one, and nothing swaps it back. Any later test that expects the CSRF cookie then fails, but only when it runs after the helper. We lost time because the symptom (a missing cookie) pointed at the app while the cause was the test.
 
 How to spot it: a test passes alone but fails in the full run, or the failing test changes when the order changes. Rules we follow: write tests as a real client would behave (get the cookie, send it back), avoid helpers that modify shared application objects, and when a test passes alone but fails in the suite, suspect shared state first.
+
+## Argon2id vs bcrypt
+
+Passwords must never be stored in plaintext or fast hashes like SHA-256 (an attacker with a GPU can test billions of SHA-256 hashes per second). Argon2id is deliberately slow *and* requires RAM for every guess, making GPU/ASIC cracking much more expensive than bcrypt. The stored string starts with `$argon2id$` and includes the salt and parameters, so Spring Security knows how to verify it even if you increase parameters later.
+
+## Session fixation and `changeSessionId()`
+
+If an attacker tricks a user into using a known session ID before logging in, and the server keeps that same session ID after login, the attacker's cookie becomes an authenticated session. Calling `request.changeSessionId()` right after authentication gives the browser a brand-new random session ID while invalidating the old one.
+
+## Account enumeration and generic login errors
+
+If `/api/v1/auth/login` says "unknown email" vs "wrong password" vs "please verify your email first", anyone can probe which email addresses have accounts on your site. Returning the exact same `401 {"error":"invalid_credentials"}` in all three cases denies that information.
+
+## Login CSRF
+
+Why keep CSRF protection on `/api/v1/auth/login`? If login has no CSRF check, a malicious site can silently submit a login form to your API using *the attacker's* credentials, leaving the victim logged into the attacker's account (so the victim's actions or saved payment details land in the attacker's account). Calling `GET /api/v1/auth/csrf` before logging in ensures Angular gets the `XSRF-TOKEN` cookie first.
+
+## Rejecting unknown JSON fields (Jackson 3)
+
+In Spring Boot 4 (Jackson 3), `FAIL_ON_UNKNOWN_PROPERTIES` defaults to `false`, so extra JSON keys like `"role": "ADMIN"` are silently ignored unless you turn `spring.jackson.deserialization.fail-on-unknown-properties: true` on in `application.yml`. Turning it on rejects unexpected fields with `400 Bad Request` across every endpoint.
