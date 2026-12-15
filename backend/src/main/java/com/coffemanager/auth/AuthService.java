@@ -92,6 +92,9 @@ public class AuthService {
 		Optional<UserAccount> existing = userAccountRepository.findByEmailIgnoreCase(normalizedEmail);
 		if (existing.isPresent()) {
 			UserAccount account = existing.get();
+			// Hash anyway, so this path costs the same time as creating a new account.
+			// Otherwise response time would reveal which emails are registered.
+			passwordEncoder.encode(request.password());
 			// Do not overwrite password or leak whether the email exists.
 			if (account.isEnabled() && !account.isEmailVerified()) {
 				issueAndSendVerification(account);
