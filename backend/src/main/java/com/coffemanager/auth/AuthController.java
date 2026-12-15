@@ -37,6 +37,39 @@ public class AuthController {
 		// csrf.spa() attaches the XSRF-TOKEN cookie to the response automatically.
 	}
 
+	@PostMapping("/register")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public Map<String, String> register(@Valid @RequestBody RegisterRequest request) {
+		authService.register(request);
+		return Map.of("message", "If the email can be registered, a verification email has been sent.");
+	}
+
+	@PostMapping("/verify-email")
+	public Map<String, String> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+		authService.verifyEmail(request);
+		return Map.of("message", "email_verified");
+	}
+
+	@PostMapping("/resend-verification")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public Map<String, String> resendVerification(@Valid @RequestBody EmailOnlyRequest request) {
+		authService.resendVerification(request);
+		return Map.of("message", "If the account exists and needs verification, an email has been sent.");
+	}
+
+	@PostMapping("/forgot-password")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public Map<String, String> forgotPassword(@Valid @RequestBody EmailOnlyRequest request) {
+		authService.forgotPassword(request);
+		return Map.of("message", "If the account exists, a password reset email has been sent.");
+	}
+
+	@PostMapping("/reset-password")
+	public Map<String, String> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+		authService.resetPassword(request);
+		return Map.of("message", "password_reset");
+	}
+
 	@PostMapping("/login")
 	public ResponseEntity<?> login(
 			@Valid @RequestBody LoginRequest request,

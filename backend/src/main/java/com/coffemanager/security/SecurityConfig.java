@@ -23,12 +23,16 @@ import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import com.coffemanager.auth.SessionValidationFilter;
+import com.coffemanager.auth.UserAccountRepository;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,7 +48,9 @@ public class SecurityConfig {
 			"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 	@Bean
-	SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+	SecurityFilterChain securityFilterChain(
+			HttpSecurity http,
+			UserAccountRepository userAccountRepository) throws Exception {
 		CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
 		csrfRepository.setCookieCustomizer(cookie -> cookie.sameSite("Strict"));
 
@@ -55,8 +61,18 @@ public class SecurityConfig {
 				.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 				.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
-				.requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
+				.requestMatchers(HttpMethod.POST,
+						"/api/v1/auth/login",
+						"/api/v1/auth/register",
+						"/api/v1/auth/verify-email",
+						"/api/v1/auth/resend-verification",
+						"/api/v1/auth/forgot-password",
+						"/api/v1/auth/reset-password").permitAll()
 				.anyRequest().authenticated())
+
+			.addFilterAfter(
+					new SessionValidationFilter(userAccountRepository),
+					SecurityContextHolderFilter.class)
 
 			// We expose our own JSON login endpoint under /api/v1/auth/login. Turn off the built-in ones.
 			.formLogin(AbstractHttpConfigurer::disable)

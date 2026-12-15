@@ -44,6 +44,9 @@ public class UserAccount {
 	@Column(nullable = false)
 	private boolean enabled = true;
 
+	@Column(name = "session_version", nullable = false)
+	private long sessionVersion = 0L;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -132,6 +135,14 @@ public class UserAccount {
 
 	public void setEnabled(boolean enabled) {
 		this.enabled = enabled;
+	}
+
+	public long getSessionVersion() {
+		return sessionVersion;
+	}
+
+	public void incrementSessionVersion() {
+		this.sessionVersion++;
 	}
 
 	public Instant getCreatedAt() {

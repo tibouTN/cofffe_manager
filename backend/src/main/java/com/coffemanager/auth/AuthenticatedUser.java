@@ -14,6 +14,7 @@ public class AuthenticatedUser implements UserDetails {
 	private final String passwordHash;
 	private final Role role;
 	private final boolean enabled;
+	private final long sessionVersion;
 
 	public AuthenticatedUser(UserAccount account) {
 		this.id = account.getId();
@@ -22,6 +23,7 @@ public class AuthenticatedUser implements UserDetails {
 		this.role = account.getRole();
 		// Unverified users are treated as disabled until email verification completes.
 		this.enabled = account.isEnabled() && account.isEmailVerified();
+		this.sessionVersion = account.getSessionVersion();
 	}
 
 	public Long getId() {
@@ -30,6 +32,10 @@ public class AuthenticatedUser implements UserDetails {
 
 	public Role getRole() {
 		return role;
+	}
+
+	public long getSessionVersion() {
+		return sessionVersion;
 	}
 
 	@Override

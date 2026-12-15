@@ -41,6 +41,9 @@ app:
   bootstrap-admin:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
+  mail:
+    from: ${MAIL_FROM:no-reply@coffeeshop.local}
+  frontend-url: ${APP_FRONTEND_URL:http://localhost:4200}
 
 management:
   endpoints:
