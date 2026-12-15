@@ -10,11 +10,19 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-import com.coffemanager.auth.InvalidTokenException;
+import com.coffemanager.auth.exception.InvalidTokenException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+
+	@ExceptionHandler(ApiException.class)
+	public ResponseEntity<Map<String, String>> handleApiException(ApiException ex) {
+		return ResponseEntity.status(ex.getStatus())
+				.body(Map.of("error", ex.getErrorCode()));
+	}
 
 	@ExceptionHandler(InvalidTokenException.class)
 	public ResponseEntity<Map<String, String>> handleInvalidToken(InvalidTokenException ex) {
@@ -32,8 +40,14 @@ public class ApiExceptionHandler {
 				.body(Map.of("error", "validation_failed", "fields", fields));
 	}
 
-	@ExceptionHandler(HttpMessageNotReadableException.class)
-	public ResponseEntity<Map<String, String>> handleUnreadableBody(HttpMessageNotReadableException ex) {
+	@ExceptionHandler(HandlerMethodValidationException.class)
+	public ResponseEntity<Map<String, String>> handleMethodValidation(HandlerMethodValidationException ex) {
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+				.body(Map.of("error", "validation_failed"));
+	}
+
+	@ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
+	public ResponseEntity<Map<String, String>> handleUnreadableBody(Exception ex) {
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST)
 				.body(Map.of("error", "invalid_request"));
 	}

@@ -31,8 +31,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import com.coffemanager.auth.SessionValidationFilter;
-import com.coffemanager.auth.UserAccountRepository;
+import com.coffemanager.auth.filter.SessionValidationFilter;
+import com.coffemanager.auth.repository.UserAccountRepository;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
@@ -60,7 +60,7 @@ public class SecurityConfig {
 				// Error pages are only reached after the original request was already authorized.
 				.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 				.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-				.requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
+				.requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf", "/api/v1/menu", "/api/v1/menu/*").permitAll()
 				.requestMatchers(HttpMethod.POST,
 						"/api/v1/auth/login",
 						"/api/v1/auth/register",
@@ -68,6 +68,8 @@ public class SecurityConfig {
 						"/api/v1/auth/resend-verification",
 						"/api/v1/auth/forgot-password",
 						"/api/v1/auth/reset-password").permitAll()
+				.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+				.requestMatchers("/api/v1/staff/**").hasAnyRole("STAFF", "ADMIN")
 				.anyRequest().authenticated())
 
 			.addFilterAfter(

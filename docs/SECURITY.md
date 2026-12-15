@@ -21,10 +21,10 @@ Target: OWASP ASVS Level 1, aim toward Level 2. This is a progress file, not a c
 | Session cookie flags | Done (step 2a) |
 | CORS allow-list | Done (step 2a) |
 | Database not reachable from the network | Done (step 2a, bound to 127.0.0.1) |
-| Authentication (accounts, login, password hashing) | Partial (step 2b-1 & 2b-2 done: `users`, Argon2id, session login/logout/me, admin bootstrap, registration, email verification, password reset + session revocation. Still open: rate limiting, TOTP 2FA) |
-| Authorization / IDOR tests | Not started |
-| Rate limiting | Not started |
-| Security headers / CSP (API) | Done (step 2a). Angular app CSP still open |
+| Authentication (accounts, login, password hashing) | Core done (step 2b-1 & 2b-2: `users`, Argon2id, session login/logout/me, admin bootstrap, registration, email verification, password reset + session revocation). Deferred to `docs/WORKFLOW.md` backlog: rate limiting, TOTP 2FA, logout cookie clearing |
+| Authorization / IDOR tests | Partial (step 3–4 RBAC on `/api/v1/admin/**`, step 5 RBAC on `/api/v1/staff/orders` + object-level IDOR tests on `/api/v1/orders/{id}` proving customers only see their own orders and never walk-in/other customers' orders. Reservations IDOR tests in step 6) |
+| Rate limiting | Deferred to `docs/WORKFLOW.md` Security Backlog (Step 10) |
+| Security headers / CSP (API) | Done (step 2a). Angular app CSP + `Referrer-Policy: no-referrer` (to protect `?token=` links) still open |
 | Dependency scanning in CI | Not started |
 
 ## Accepted risks (step 2a)
@@ -34,3 +34,4 @@ Target: OWASP ASVS Level 1, aim toward Level 2. This is a progress file, not a c
 - The app database user also runs migrations and can drop tables. Plan: split into a migration user and a restricted runtime user before deployment.
 - `Secure` cookies and HSTS depend on HTTPS. Locally the `local` profile turns `Secure` off. When we deploy behind a proxy we must configure forwarded headers so Spring knows the request was HTTPS.
 - Session storage is in the app's memory: restarting the app logs everyone out, and it will not work with several app instances. Fine for one small server.
+- Verification and password reset links pass the token in the frontend URL query string (`?token=...`). The backend API only accepts those tokens via `POST` JSON bodies, and when the Angular app is added it must serve those routes with `Referrer-Policy: no-referrer` (or switch to a `#token=` URL fragment) so tokens are not leaked via `Referer` headers or web server access logs.

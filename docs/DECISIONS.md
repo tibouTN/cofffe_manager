@@ -128,3 +128,39 @@ Format: date, decision, alternatives, reason.
 - **Decision:** Store email verification (24h TTL) and password reset (30m TTL) tokens in `auth_tokens` as SHA-256 hashes of 32 `SecureRandom` bytes, invalidated upon reuse or re-issuance, and rotate `users.session_version` on password reset.
 - **Alternatives:** Storing raw tokens in the database; stateless signed JWTs for email links (cannot be revoked once issued); keeping active sessions alive after a password reset.
 - **Why:** Hashing tokens means a database leak cannot be used to verify accounts or reset passwords. Database-backed tokens are strictly single-use and immediately revocable when a new token is requested. Incrementing `session_version` (checked by `SessionValidationFilter`) immediately logs out stolen sessions after a password reset or account disable.
+
+## 2026-12-15 — Link-only verification and password reset emails
+
+- **Decision:** Include the token only inside the frontend link (`?token=...`) in `SmtpAuthEmailSender`, removing the separate copy-paste raw token and Postman testing instructions from email bodies.
+- **Alternatives:** (1) Include both the clickable link and a raw token block for manual API testing; (2) pass the token in a URL fragment (`#token=...`) instead of a query string (`?token=...`); (3) send a short 6-digit numeric OTP code instead of a link.
+- **Why:** Production emails must not leak internal developer tooling ("Postman") or train users to copy-paste raw secret tokens manually. A clickable link to the Angular route (which submits the token via `POST` with CSRF) keeps the UX clean while preventing email link scanners from consuming tokens on `GET`. Passing `#token=` instead of `?token=` is an easy future hardening step if frontend server access logs ever record full URLs, while short 6-digit codes are better only for mobile-first flows that also enforce strict per-token attempt limits.
+
+## 2026-12-15 — Feature-first workflow with tracked security backlog (`docs/WORKFLOW.md`)
+
+- **Decision:** Move into application features starting with Step 3 (Roles & Authorization) and Step 4 (Menu & Inventory), while tracking remaining auth hardening items (rate limiting, admin/staff TOTP 2FA, logout cookie clearing, breached-password check) in a dedicated Deferred Security Backlog in `docs/WORKFLOW.md`.
+- **Alternatives:** (1) Finish every auth hardening control (rate limiting, TOTP 2FA) before any business feature; (2) skip documenting deferred security items until the end of the project.
+- **Why:** Core authentication (Argon2id, session cookies, CSRF, email verification, password reset with session revocation) is already working and tested. Building core features next keeps learning momentum high while an explicit backlog ensures deferred security controls are revisited before deployment.
+
+## 2026-12-15 — Admin user/staff management (`/api/v1/admin/users`) with dual-layer RBAC
+
+- **Decision:** Expose `/api/v1/admin/users` (`GET` paginated max size 50, `POST` to create `STAFF`/`ADMIN` with `emailVerified=true`, `PATCH /{id}/status` to enable/disable with self-disable guard and session revocation), protected by both `/api/v1/admin/**` URL rules and `@PreAuthorize("hasRole('ADMIN')")` on `AdminUserService`.
+- **Alternatives:** (1) URL-pattern authorization in `SecurityConfig` only; (2) `@PreAuthorize` on controller methods only; (3) creating staff via an invite email flow without an initial password.
+- **Why:** Enforcing `@PreAuthorize` at the service boundary guarantees authorization even if another controller or job calls the service later (defense in depth). Direct initial password creation (`min 12` chars) keeps v1 API testing simple before Angular exists; an email-based invite/setup flow can be added later without schema changes.
+
+## 2026-12-15 — Feature-first packages with consistent sub-packages (`controller`, `service`, `domain`, `repository`, `dto`, `exception`)
+
+- **Decision:** Keep top-level feature packages (`auth`, `menu`, `orders`, `reservations`, `reports`, `common`, `security`) and organize each feature internally into `controller/`, `service/`, `domain/`, `repository/`, `dto/`, and `exception/` (plus feature-specific folders like `mail/` and `filter/`), mirroring the layout in `src/test/java`.
+- **Alternatives:** (1) Keeping all 25+ classes flat inside each feature package; (2) global layer packages (`com.coffemanager.controller.*`, `com.coffemanager.service.*`).
+- **Why:** Flat feature packages become cluttered past ~10 files, while global layer packages scatter a single feature across the whole repo. Feature-first with thin sub-packages keeps every feature self-contained while staying easy to scan.
+
+## 2026-12-15 — Menu & simple inventory in `menu_items` (`V4__menu_items.sql`) with soft-disable
+
+- **Decision:** Store menu items and per-item `stock_quantity` in `menu_items` (`NUMERIC(12,3)` for TND millimes, `CHECK` constraints for positive price, non-negative stock, and `MenuCategory` enum), expose public read under `/api/v1/menu` (hiding exact stock numbers via `inStock` boolean and hiding `available=false` items), and soft-disable on `DELETE /api/v1/admin/menu/{id}`.
+- **Alternatives:** (1) Separate `inventory_items` table from day one; (2) hard `DELETE` on menu items; (3) free-text `category` strings instead of an enum.
+- **Why:** Product defaults specify a simple stock count per menu item, so a single table with DB constraints avoids premature joins until multi-ingredient recipes are needed. Soft-disabling (`available = false`) preserves foreign-key integrity once orders reference `menu_items`. Enum categories enforced in Java and Postgres prevent inconsistent labels (`"coffee"` vs `"Coffee"`); switching to a `categories` table later only takes a migration.
+
+## 2026-12-15 — Staff counter orders (`V5__orders.sql`) with server-side 7% tax and atomic stock deduction
+
+- **Decision:** Store counter orders in `orders` (nullable `customer_id`, `created_by_id`, `status`, `paid`/`paid_at`, `subtotal_tnd`, `tax_tnd`, `total_tnd`) and `order_items` (`item_name` and `unit_price_tnd` snapshots), calculate 7% tax (`RoundingMode.HALF_UP` to 3 decimals) strictly on the server from DB prices, and deduct/restore inventory atomically in ascending `menu_item_id` order inside one `@Transactional` boundary.
+- **Alternatives:** (1) Trusting client-supplied totals or prices; (2) loading `MenuItem` in Java and calling `setStockQuantity(stock - qty)` without an atomic conditional `UPDATE`; (3) requiring every counter order to link to a registered customer account.
+- **Why:** Never trusting client prices prevents price tampering (A04/A08). Conditional `UPDATE ... WHERE available = true AND stock_quantity >= :qty` in ascending `menu_item_id` order prevents race-condition overselling and deadlocks under concurrent staff requests. Keeping `customer_id` nullable supports walk-in counter orders while still enforcing `findByIdAndCustomerId` IDOR protection for registered customers' order history.

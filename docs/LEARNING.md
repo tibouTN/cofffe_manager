@@ -99,3 +99,39 @@ Email verification and password reset tokens are secrets just like passwords: if
 ## Why `verify-email` is a `POST`, not a `GET`
 
 Corporate email scanners and browser pre-fetchers often follow `GET` links inside emails automatically before the user clicks them. Making the verification link open an Angular page that submits a `POST` request (with CSRF protection) stops link scanners from consuming a single-use token by accident.
+
+## Why auth emails should not expose dev hints or separate raw tokens
+
+Sending a separate `"If you are testing with Postman, use this token: ..."` block in emails leaks internal tooling details into user-facing messages and encourages users to copy-paste raw secrets manually (increasing phishing/misuse risk). Keeping only the link (`http://.../verify-email?token=...`) still delivers the secret inside the URL query string, so the Angular app hosting those pages must also send `Referrer-Policy: no-referrer` so the token never leaks in a `Referer` header. During local API-only testing before the frontend exists, you can still copy the token value directly after `?token=` in Mailpit (`http://127.0.0.1:8025`) because our `Base64.getUrlEncoder().withoutPadding()` tokens only contain URL-safe characters (`A-Z`, `a-z`, `0-9`, `-`, `_`).
+
+## Timing side-channels on registration (dummy hashing)
+
+Argon2id is intentionally slow (often tens of milliseconds). If `POST /api/v1/auth/register` returned immediately when an email already existed and only ran `passwordEncoder.encode(...)` for new emails, an attacker could time responses to tell which email addresses are already registered—even though the HTTP status (`202 Accepted`) and JSON message are identical. Running a dummy `passwordEncoder.encode(request.password())` on the duplicate-email path makes both branches take similar time.
+
+## Defense in depth: URL rules + `@PreAuthorize` on services
+
+`SecurityConfig` checks `/api/v1/admin/**` at the HTTP filter level, and `@PreAuthorize("hasRole('ADMIN')")` on `AdminUserService` checks the caller's role again at the Java method boundary. If a future developer adds a new controller route under a different URL path (or forgets a matcher in `SecurityConfig`) and calls `AdminUserService`, Spring Security still throws `AccessDeniedException` before any business logic runs.
+
+## Why `PagedResponse` enforces a max page size and fixed sort
+
+Returning an unbounded list (`findAll()`) lets any caller trigger huge memory allocation and slow database queries (DoS). Capping `size` at `50` and sorting by a fixed allow-listed column (`id`) avoids both resource exhaustion and SQL/JPQL property-injection bugs from user-supplied `sort=` strings.
+
+## `BigDecimal` scale (`NUMERIC(12,3)`) vs `RoundingMode.UNNECESSARY`
+
+When accepting TND millimes (`3` decimal places), `@Digits(integer = 9, fraction = 3)` stops requests like `1.2345` at validation time, and `price.setScale(3, RoundingMode.UNNECESSARY)` in `MenuItem` acts as a second safety net in Java: `3.25` safely becomes `3.250`, while anything with 4+ decimal places throws instead of silently rounding money.
+
+## Public vs admin DTO projection (avoiding unnecessary data exposure)
+
+Anonymous visitors see `PublicMenuItemResponse` (`inStock: true/false`, no `stockQuantity`, no timestamps, and no `available = false` items), while admins see `AdminMenuItemResponse` with exact `stockQuantity`, `available`, and timestamps. Returning separate DTOs prevents leaking internal inventory levels or unpublished items.
+
+## Atomic stock decrement & deadlock prevention
+
+If two staff members order the last espresso at the exact same millisecond, reading `stockQuantity` in Java and saving `stockQuantity - 1` would let both succeed and drop stock to `-1` (a race condition / TOCTOU bug). Using a single SQL `UPDATE menu_items SET stock_quantity = stock_quantity - :qty WHERE id = :id AND available = true AND stock_quantity >= :qty` lets Postgres lock the row atomically and return `0` updated rows to the second request, rolling back its entire transaction. Sorting `menuItemId`s in ascending order before updating prevents deadlocks when two orders share multiple items in reverse order.
+
+## Snapshotting prices in `order_items`
+
+If `order_items` only pointed to `menu_items.price_tnd`, changing the price of Espresso next month would rewrite every past receipt and sales report. Copying `item_name` and `unit_price_tnd` into `order_items` at order creation keeps historical totals accurate.
+
+## Preventing IDOR with `findByIdAndCustomerId`
+
+Never look up a customer-owned resource by `findById(id)` alone and forget to check ownership. Loading `findByIdAndCustomerId(id, currentUserId)` ensures Customer B gets `404` for both Customer A's order and walk-in guest orders (`customer_id IS NULL`), without leaking whether an order ID exists.

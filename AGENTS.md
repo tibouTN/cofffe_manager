@@ -220,11 +220,13 @@ Run these in CI where possible. Fix findings or document why they are accepted.
 ├── docker-compose.yml
 ├── .env.example
 ├── docs/
+│   ├── WORKFLOW.md         # active build workflow and deferred security backlog
 │   ├── DECISIONS.md        # every decision with alternatives and reasons
 │   ├── SECURITY.md         # threat model, checklist progress, accepted risks
 │   └── LEARNING.md         # concepts explained as we meet them
 ├── backend/                # Spring Boot
-│   └── src/main/java/.../{auth,menu,orders,reservations,inventory,reports,common}
+│   └── src/main/java/.../{auth,menu,orders,reservations,inventory,reports,common,security}
+│       └── each feature: {controller,service,domain,repository,dto,exception}
 │   └── src/main/resources/db/migration/
 └── frontend/               # Angular
     └── src/app/{core,shared,customer,staff,admin}
@@ -234,17 +236,18 @@ Run these in CI where possible. Fix findings or document why they are accepted.
 
 ## 7. Build order
 
-Work in this order, and finish each step (code, tests, security notes) before moving on:
+Work in the order tracked in `docs/WORKFLOW.md`, and finish each step (code, tests, security notes, docs) before moving on:
 
-1. Project setup, Docker Compose, Postgres, Flyway, health check.
-2. Authentication: registration, login, sessions, CSRF, admin 2FA.
-3. Roles and authorization, with the access-control tests.
-4. Menu and inventory (admin CRUD, public read).
-5. Orders and server-side calculations.
-6. Reservations with a database-level double-booking constraint.
+1. Project setup, Docker Compose, Postgres, Flyway, health check. *(done)*
+2. Authentication baseline: registration, email verification, password reset, login/logout sessions, CSRF. *(core done; rate limiting & admin/staff 2FA tracked in `docs/WORKFLOW.md` Deferred Security Backlog)*
+3. Roles and authorization, with the access-control tests. *(done)*
+4. Menu and inventory (admin CRUD, public read). *(done)*
+5. Orders and server-side calculations. *(done)*
+6. Reservations with a database-level double-booking constraint. *(next)*
 7. Staff order queue and table management.
 8. Admin reports and audit log.
-9. Security audit: run ZAP and Semgrep, fix findings, update `docs/SECURITY.md`.
+9. Angular frontend (customer, staff, admin UI + frontend CSP / `Referrer-Policy`).
+10. Security hardening pass & audit: implement deferred security backlog, run ZAP and Semgrep, fix findings, update `docs/SECURITY.md`.
 
 ---
 
