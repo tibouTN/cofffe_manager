@@ -87,3 +87,15 @@ Why keep CSRF protection on `/api/v1/auth/login`? If login has no CSRF check, a 
 ## Rejecting unknown JSON fields (Jackson 3)
 
 In Spring Boot 4 (Jackson 3), `FAIL_ON_UNKNOWN_PROPERTIES` defaults to `false`, so extra JSON keys like `"role": "ADMIN"` are silently ignored unless you turn `spring.jackson.deserialization.fail-on-unknown-properties: true` on in `application.yml`. Turning it on rejects unexpected fields with `400 Bad Request` across every endpoint.
+
+## Why Flyway migrations are never edited after merging
+
+Once `V2__users.sql` has been applied, Flyway records a checksum of that file in `flyway_schema_history`. If you edit `V2__users.sql` later, Flyway refuses to start because the database and migration file no longer match. Schema changes always go in a new migration (`V3__...sql`).
+
+## Hashing email tokens with SHA-256
+
+Email verification and password reset tokens are secrets just like passwords: if an attacker reads a database backup, raw tokens in `auth_tokens` would let them take over any account. Because our tokens come from 32 cryptographically random bytes (`SecureRandom`), brute-forcing them is infeasible, so a fast cryptographic hash (`SHA-256`) stored in Postgres is enough to keep the database safe without slowing down lookups.
+
+## Why `verify-email` is a `POST`, not a `GET`
+
+Corporate email scanners and browser pre-fetchers often follow `GET` links inside emails automatically before the user clicks them. Making the verification link open an Angular page that submits a `POST` request (with CSRF protection) stops link scanners from consuming a single-use token by accident.

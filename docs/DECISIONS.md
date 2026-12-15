@@ -116,3 +116,15 @@ Format: date, decision, alternatives, reason.
 - **Decision:** `AdminBootstrapRunner` creates one `ADMIN` from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (minimum 12 characters) only if no `ADMIN` exists yet, and fails startup if only one variable is set or the password is too short.
 - **Alternatives:** Hardcoding a seed user/hash in a Flyway SQL migration; creating the first admin via a separate CLI tool.
 - **Why:** Keeps credentials out of Git and migrations while staying automatic in local Docker Compose. A CLI tool is better once running in production with an ops team.
+
+## 2026-12-14 — SMTP email via `spring-boot-starter-mail` and Mailpit for local dev
+
+- **Decision:** Use `spring-boot-starter-mail` (`JavaMailSender`) in the backend and `axllent/mailpit:v1.35.0` (SMTP `127.0.0.1:1025`, web inbox `127.0.0.1:8025`) in `docker-compose.yml`.
+- **Alternatives:** `mailhog/mailhog` (older unmaintained image); vendor-specific HTTP email SDKs (SendGrid, Resend); writing raw SMTP socket code.
+- **Why:** Standard SMTP works identically with a local Mailpit container today and any real SMTP provider in production without changing Java code. Mailpit replaces Mailhog with an actively maintained image using the same ports.
+
+## 2026-12-14 — Single-use SHA-256 hashed auth tokens (`V3__auth_tokens_and_session_version.sql`)
+
+- **Decision:** Store email verification (24h TTL) and password reset (30m TTL) tokens in `auth_tokens` as SHA-256 hashes of 32 `SecureRandom` bytes, invalidated upon reuse or re-issuance, and rotate `users.session_version` on password reset.
+- **Alternatives:** Storing raw tokens in the database; stateless signed JWTs for email links (cannot be revoked once issued); keeping active sessions alive after a password reset.
+- **Why:** Hashing tokens means a database leak cannot be used to verify accounts or reset passwords. Database-backed tokens are strictly single-use and immediately revocable when a new token is requested. Incrementing `session_version` (checked by `SessionValidationFilter`) immediately logs out stolen sessions after a password reset or account disable.
