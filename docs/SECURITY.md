@@ -22,10 +22,19 @@ Target: OWASP ASVS Level 1, aim toward Level 2. This is a progress file, not a c
 | CORS allow-list | Done (step 2a) |
 | Database not reachable from the network | Done (step 2a, bound to 127.0.0.1) |
 | Authentication (accounts, login, password hashing) | Core done (step 2b-1 & 2b-2: `users`, Argon2id, session login/logout/me, admin bootstrap, registration, email verification, password reset + session revocation). Deferred to `docs/WORKFLOW.md` backlog: rate limiting, TOTP 2FA, logout cookie clearing |
-| Authorization / IDOR tests | Partial (step 3–4 RBAC on `/api/v1/admin/**`, step 5 RBAC on `/api/v1/staff/orders` + object-level IDOR tests on `/api/v1/orders/{id}` proving customers only see their own orders and never walk-in/other customers' orders. Reservations IDOR tests in step 6) |
+| Authorization / IDOR tests | Partial (step 3–4 RBAC on `/api/v1/admin/**`, step 5 RBAC on `/api/v1/staff/orders` + object-level IDOR tests on `/api/v1/orders/{id}` proving customers only see their own orders and never walk-in/other customers' orders. Step 6 adds customer reservation IDOR tests and admin/staff role checks.) |
 | Rate limiting | Deferred to `docs/WORKFLOW.md` Security Backlog (Step 10) |
 | Security headers / CSP (API) | Done (step 2a). Angular app CSP + `Referrer-Policy: no-referrer` (to protect `?token=` links) still open |
 | Dependency scanning in CI | Not started |
+
+### Reservation-specific progress
+
+- Dynamic table CRUD is admin-only at both URL and service-method boundaries.
+- Customer reservation reads use `findByIdAndCustomerId`; customer B receives `404` for customer A's reservation.
+- Reservation date/time and party-size validation is server-side; Monday closure and future-date rules are enforced in the service.
+- The database uses `btree_gist` to reject overlapping table assignments even if concurrent requests race.
+- Table seat changes can reassign affected future reservations, but the change is rejected if no suitable available table exists.
+- Still open: rate limiting for reservation creation, reservation audit logging, and staff/admin TOTP 2FA.
 
 ## Accepted risks (step 2a)
 

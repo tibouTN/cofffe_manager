@@ -135,3 +135,9 @@ If `order_items` only pointed to `menu_items.price_tnd`, changing the price of E
 ## Preventing IDOR with `findByIdAndCustomerId`
 
 Never look up a customer-owned resource by `findById(id)` alone and forget to check ownership. Loading `findByIdAndCustomerId(id, currentUserId)` ensures Customer B gets `404` for both Customer A's order and walk-in guest orders (`customer_id IS NULL`), without leaking whether an order ID exists.
+
+## Dynamic tables and database overlap constraints
+
+The `tables` table stores a seat count and an `active` flag. Admin deletion is a soft delete: the table becomes inactive, but existing reservation assignments remain available in history. Admin seat updates may require a new table assignment; the service searches for a suitable available table and rolls the whole change back if no replacement exists.
+
+The reservation overlap constraint uses PostgreSQL `btree_gist`. It compares a table ID with a time range built from `reservation_date`, `start_time`, and `end_time`. The constraint rejects overlapping assignments at the database layer, so an application race cannot create double bookings. The application also checks availability before insertion to return a clear `409 Conflict`, while the database remains the final authority.

@@ -164,3 +164,27 @@ Format: date, decision, alternatives, reason.
 - **Decision:** Store counter orders in `orders` (nullable `customer_id`, `created_by_id`, `status`, `paid`/`paid_at`, `subtotal_tnd`, `tax_tnd`, `total_tnd`) and `order_items` (`item_name` and `unit_price_tnd` snapshots), calculate 7% tax (`RoundingMode.HALF_UP` to 3 decimals) strictly on the server from DB prices, and deduct/restore inventory atomically in ascending `menu_item_id` order inside one `@Transactional` boundary.
 - **Alternatives:** (1) Trusting client-supplied totals or prices; (2) loading `MenuItem` in Java and calling `setStockQuantity(stock - qty)` without an atomic conditional `UPDATE`; (3) requiring every counter order to link to a registered customer account.
 - **Why:** Never trusting client prices prevents price tampering (A04/A08). Conditional `UPDATE ... WHERE available = true AND stock_quantity >= :qty` in ascending `menu_item_id` order prevents race-condition overselling and deadlocks under concurrent staff requests. Keeping `customer_id` nullable supports walk-in counter orders while still enforcing `findByIdAndCustomerId` IDOR protection for registered customers' order history.
+
+## 2026-12-17 — Dynamic tables and reservation assignment (`V6__reservations.sql`)
+
+- **Decision:** Start with 8 seeded tables (4 with 4 seats and 4 with 6 seats), allow admin-created tables with 1–8 seats, and soft-delete tables by setting `active = false`.
+- **Alternatives:** Hard-coded table IDs and capacities; a separate `table_types` lookup table; hard deleting tables.
+- **Why:** The project needs dynamic table management, while a simple `seats` integer keeps v1 understandable. Soft deletion preserves historical assignments and avoids foreign-key failures when old reservations reference a removed table.
+
+## 2026-12-17 — Reservation flow and large-party handling
+
+- **Decision:** Customers create `PENDING` reservations for 1–20 people. Parties of 1–8 are automatically assigned a suitable active table; parties of 9–20 have no table until staff manually assigns one or more tables. Staff can confirm a pending reservation only when assigned capacity covers the party.
+- **Alternatives:** Reject parties above 8 immediately; let customers choose a table ID; combine tables automatically for large parties.
+- **Why:** The chosen flow keeps normal reservations simple while allowing staff to make the human decision for large parties. It also avoids unsafe automatic table grouping for a shop that may need spacing or layout decisions.
+
+## 2026-12-17 — Database-level reservation overlap protection
+
+- **Decision:** Use a PostgreSQL `btree_gist` exclusion constraint on `(table_id, tstzrange(...))`, where the range is built from `reservation_date`, `start_time`, and `end_time` in `Africa/Tunis`.
+- **Alternatives:** Application-only availability checks; advisory locks; a database unique constraint on exact start time.
+- **Why:** An application check is vulnerable to concurrent requests and only sees rows committed at that instant. The exclusion constraint is the final database authority and rejects any overlapping assignment, even under races. A unique exact-time constraint would miss overlapping 60-minute ranges.
+
+## 2026-12-17 — Automatic reassignment when admin changes table seats
+
+- **Decision:** If changing a table's seats makes an affected future reservation too small, find a suitable active replacement table with no overlap and reassign it. Reject the whole seat change if no suitable replacement exists.
+- **Alternatives:** Keep the old reservation unchanged; allow the admin to reassign manually; block every seat edit that has existing reservations.
+- **Why:** The selected behavior preserves the reservation's capacity while avoiding silent under-capacity bookings. The transaction rolls back if replacement lookup fails, so no partial seat change is persisted.

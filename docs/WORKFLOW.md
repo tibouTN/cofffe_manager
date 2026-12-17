@@ -26,9 +26,13 @@ Finish each step (code, server-side validation, authorization tests, migrations 
    - Public read (`GET /api/v1/menu`, `GET /api/v1/menu/{id}`), `ADMIN`-only CRUD + `PATCH /stock` + soft-disable (`DELETE`).
 3. **Step 5 — Orders & Server-Side Calculations** *(done)*
    - Staff counter orders (`STAFF` / `ADMIN`, `V5__orders.sql`), server-calculated totals + 7% tax (`HALF_UP`) from DB prices, transactional atomic stock deduction & cancel restoration, staff mark paid at till, customer order history (`CUSTOMER` owns only their own orders — IDOR tested).
-4. **Step 6 — Reservations** *(next)*
-   - 8 tables, 09:00–21:00 (`Africa/Tunis`), 60-minute slots, closed Monday.
+4. **Step 6 — Reservations** *(done)*
+   - Dynamic admin-managed tables with 1–8 seats and soft removal.
+   - Customer reservations for 1–8 people automatically choose a suitable available table.
+   - Parties of 9–20 remain `PENDING` until staff assigns one or more tables.
+   - 09:00–21:00 (`Africa/Tunis`) 60-minute slots, closed Monday.
    - Postgres `btree_gist` exclusion constraint blocking overlapping bookings even under race conditions.
+   - Admin seat changes automatically reassign affected future reservations when a suitable table exists.
 5. **Step 7 — Staff Order Queue & Table Management**
    - Live order queue via Server-Sent Events (`STAFF` / `ADMIN`), status transitions, table/reservation view.
 6. **Step 8 — Admin Reports & Audit Log**
